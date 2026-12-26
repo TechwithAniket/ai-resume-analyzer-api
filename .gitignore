@@ -1,0 +1,16 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local Kaggle dataset & sample PDFs
+data/
+Resume/
+*.csv
+*.pdf
+
+# Environment secrets
+.env
