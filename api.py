@@ -1,6 +1,7 @@
 from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
 
 from resume_parser import extract_text_from_bytes
 from skill_extractor import extract_skills
@@ -11,6 +12,13 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],          # Safe for now only because allow_credentials=False
+    allow_credentials=False,      # Do NOT flip to True while allow_origins is ["*"]
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
 
 class AnalysisResponse(BaseModel):
     filename: str
