@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Resume Analyzer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>AI Resume Analyzer</h1>
+      <p>Weighted 85/15 hybrid ATS scoring (canonical skill gap + TF-IDF cosine similarity)</p>
+    </header>
+
+    <form id="analyze-form" class="card">
+      <div class="field">
+        <label for="resume-pdf">Resume PDF</label>
+        <div id="drop-zone" class="drop-zone" tabindex="0">
+          <input id="resume-pdf" name="resume_pdf" type="file" accept=".pdf,application/pdf" hidden />
+          <p id="file-label">Drop a PDF here or <span>browse files</span></p>
+          <small>Embedded text PDFs only (scanned/image-only PDFs return 422)</small>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="jd-text">Job Description</label>
+        <textarea
+          id="jd-text"
+          name="jd_text"
+          rows="7"
+          placeholder="Paste the job description here..."
+          required
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <label for="must-have">Must-Have Skills <span class="optional">(optional — weighted 2x)</span></label>
+        <input
+          id="must-have"
+          name="must_have_skills"
+          type="text"
+          placeholder="e.g., python, fastapi, postgres, rest apis, ml"
+        />
+      </div>
+
+      <button id="submit-btn" type="submit" class="btn-primary">Analyze Resume</button>
+
+      <p id="status-msg" class="status-msg hidden" role="status"></p>
+      <p id="error-msg" class="error-msg hidden" role="alert"></p>
+    </form>
+
+    <section id="results" class="card hidden" aria-live="polite">
+      <div class="results-header">
+        <h2>Match Report</h2>
+        <span id="result-filename" class="filename-pill"></span>
+      </div>
+
+      <div class="scores-grid">
+        <div class="score-block highlight">
+          <div class="score-top">
+            <span>Hybrid Score</span>
+            <strong id="hybrid-val">0%</strong>
+          </div>
+          <div class="bar-track"><div id="hybrid-bar" class="bar-fill hybrid"></div></div>
+        </div>
+
+        <div class="score-block">
+          <div class="score-top">
+            <span>Weighted Skill Score (85%)</span>
+            <strong id="skill-val">0%</strong>
+          </div>
+          <div class="bar-track"><div id="skill-bar" class="bar-fill skill"></div></div>
+        </div>
+
+        <div class="score-block">
+          <div class="score-top">
+            <span>TF-IDF Cosine Similarity (15%)</span>
+            <strong id="cosine-val">0%</strong>
+          </div>
+          <div class="bar-track"><div id="cosine-bar" class="bar-fill cosine"></div></div>
+        </div>
+      </div>
+
+      <div class="chips-section">
+        <h3>Weighted Must-Haves (2x)</h3>
+        <div id="must-have-chips" class="chips-wrap"></div>
+      </div>
+
+      <div class="chips-section">
+        <h3>Matched Skills</h3>
+        <div id="matched-chips" class="chips-wrap"></div>
+      </div>
+
+      <div class="chips-section">
+        <h3>Missing JD Skills</h3>
+        <div id="missing-chips" class="chips-wrap"></div>
+      </div>
+
+      <div class="chips-section">
+        <h3>Extra Resume Skills</h3>
+        <div id="extra-chips" class="chips-wrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
