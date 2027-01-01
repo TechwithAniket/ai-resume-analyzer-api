@@ -5,7 +5,7 @@ A full-stack ATS resume analyzer built with a modular **Python + FastAPI** backe
 - **Live Web App (Vercel):** https://ai-resume-analyzer-api-frontend.vercel.app/
 - **Backend Hosting:** Deployed on Render (Swagger UI available at `/docs`)
 
-![AI Resume Analyzer UI](assets/preview.png)
+
 
 ---
 
