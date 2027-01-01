@@ -1,18 +1,28 @@
-# AI Resume Analyzer API
+# AI Resume Analyzer
 
-A modular Python and FastAPI backend that scores PDF resumes against job descriptions using a **weighted 85/15 hybrid matching engine** (canonical alias-aware skill gap scoring + TF-IDF cosine similarity). Built to solve a real weakness of flat keyword counters: bonus skills should not outrank core must-have requirements.
+A full-stack ATS resume analyzer built with a modular **Python + FastAPI** backend and a zero-framework **vanilla HTML/CSS/JS** frontend. Scores PDF resumes against job descriptions using a **weighted 85/15 hybrid matching engine** (canonical alias-aware skill gap scoring + TF-IDF bigram cosine similarity) so bonus skills never outrank core must-have requirements.
 
-Deployed as a web service on Render with interactive Swagger UI documentation at `/docs`.
+- **Live Web App (Vercel):** https://ai-resume-analyzer-api-frontend.vercel.app/
+- **Backend Hosting:** Deployed on Render (Swagger UI available at `/docs`)
+
+![AI Resume Analyzer UI](assets/preview.png)
 
 ---
 
 ## Key Features
 
+### Backend (FastAPI + NLP Pipeline)
 - **In-Memory PDF Parsing:** Reads uploaded `.pdf` files directly in RAM using `io.BytesIO` and `pypdf` without writing temporary files to disk.
-- **Canonical Alias Dictionary (`SKILLS_DB`):** Normalizes technical synonyms, plurals, and shorthand (for example, `postgres` to `PostgreSQL`, `rest apis` to `REST API`, `ml` to `Machine Learning`, and `sklearn` to `Scikit-Learn`) before matching and weighting.
-- **Weighted Skill Gap Scoring:** Allows callers to pass comma-separated `must_have_skills` that automatically receive **2x weight** while standard JD skills carry **1x weight**, ensuring core stack requirements drive the ranking.
-- **15% TF-IDF Tie-Breaker:** Computes bigram-aware (`ngram_range=(1, 2)`) TF-IDF cosine similarity to break deadlocks between candidates who match identical skill counts.
-- **API Input Guardrails:** Strict Pydantic response schema (`AnalysisResponse`) plus clean HTTP error handling (`400` for non-PDFs, blank inputs, or unreadable files; `422` for valid image-only/scanned PDFs with no extractable text).
+- **Canonical Alias Dictionary (`SKILLS_DB`):** Normalizes technical synonyms, plurals, and shorthand (e.g., `postgres` → `PostgreSQL`, `rest apis` → `REST API`, `ml` → `Machine Learning`, `sklearn` → `Scikit-Learn`) before matching and weighting.
+- **Weighted Skill Gap Scoring (2x Must-Haves):** Optional comma-separated `must_have_skills` carry **2x weight** while standard JD skills carry **1x weight**.
+- **15% TF-IDF Tie-Breaker:** Computes bigram-aware (`ngram_range=(1, 2)`) TF-IDF cosine similarity to break ties between candidates matching similar skill counts.
+- **Strict API Guardrails & CORS:** Pydantic response schema (`AnalysisResponse`), `CORSMiddleware` configured for production origins, and clear HTTP error responses (`400` for non-PDF/corrupted/blank inputs; `422` for image-only/scanned PDFs with no extractable text).
+
+### Frontend (Vanilla HTML / CSS / JS)
+- **Zero-Framework Footprint:** Built without build tools or heavy dependencies—uses native `FormData`, `fetch`, and safe DOM rendering (`textContent` / `replaceChildren`).
+- **Drag-and-Drop PDF Upload:** Client-side `.pdf` validation plus keyboard-accessible file selection.
+- **Cold-Start UX Handling:** Automatically displays a status notice if Render's free-tier backend takes ~30–50 seconds to wake from sleep.
+- **Visual Match Report:** Animated score progress bars (`Hybrid`, `Weighted Skill`, `TF-IDF Cosine`) and color-coded skill chips for must-haves, matched, missing, and extra skills.
 
 ---
 
@@ -24,12 +34,12 @@ Deployed as a web service on Render with interactive Swagger UI documentation at
 Weighted Skill Score = (Sum of matched JD skill weights / Sum of all JD skill weights) * 100
 ```
 
-   - Skills passed in `must_have_skills` are normalized through `extract_skills()` (so aliases and duplicates are safely deduplicated) and assigned weight `2`.
-   - All remaining skills extracted from the job description default to weight `1`.
-   - Non-JD extra skills found on the resume are reported in `extra_skills` and do not inflate the score.
+   - `must_have_skills` are normalized through `extract_skills()` (deduplicating aliases) and assigned weight `2`.
+   - All remaining JD skills default to weight `1`.
+   - Extra resume skills outside the JD are returned in `extra_skills` without inflating the score.
 
 2. **TF-IDF Cosine Similarity (15%):**
-   - Cleaned resume and JD texts are vectorized together with English stop-word removal and unigram/bigram extraction, returning similarity as a percentage (`0–100`).
+   - Cleaned resume and JD texts are vectorized together using English stop-word removal and unigram/bigram extraction (`0–100%`).
 
 3. **Hybrid Final Score:**
 
@@ -43,22 +53,20 @@ Hybrid Score = (0.85 * Weighted Skill Score) + (0.15 * Cosine Similarity)
 
 ```text
 ai-resume-analyzer-api/
-├── api.py              # FastAPI app, Pydantic schemas, validation guardrails, routes
-├── matcher.py          # TF-IDF cosine scoring, 85/15 hybrid engine, batch CSV ranker
-├── resume_parser.py    # Disk and in-memory (io.BytesIO) PDF text extraction
-├── skill_extractor.py  # Canonical SKILLS_DB alias extraction and weighted set-math gap logic
-├── text_cleaner.py     # Text normalization pipeline before vectorization
-├── requirements.txt    # Pinned core runtime dependencies
-└── .gitignore          # Excludes local datasets, PDFs, venv, and cache files
+├── api.py                  # FastAPI app, CORSMiddleware, Pydantic schemas, HTTP guardrails
+├── matcher.py              # TF-IDF cosine scoring, 85/15 hybrid engine, batch CSV ranker
+├── resume_parser.py        # Disk and in-memory (io.BytesIO) PDF text extraction
+├── skill_extractor.py      # Canonical SKILLS_DB alias extraction and weighted gap math
+├── text_cleaner.py         # Text normalization pipeline before vectorization
+├── requirements.txt        # Pinned Python dependencies
+├── frontend/
+│   ├── index.html          # Semantic upload form and Match Report layout
+│   ├── style.css           # Dark-slate UI design system and responsive layout
+│   └── app.js              # Drag-and-drop handling, FormData fetch, error/cold-start states
+├── assets/
+│   └── preview.png         # Match Report UI screenshot
+└── .gitignore              # Excludes local datasets, PDFs, venv, and cache files
 ```
-
-| Module | Responsibility |
-|---|---|
-| `resume_parser.py` | Shared `_extract_pages()` helper feeding both `extract_text_from_pdf()` (local scripts) and `extract_text_from_bytes()` (HTTP uploads). |
-| `text_cleaner.py` | Prepares raw resume and JD strings for consistent TF-IDF tokenization. |
-| `skill_extractor.py` | Maps raw text variants to canonical skills and computes `matched_skills`, `missing_skills`, `extra_skills`, and `skill_score`. |
-| `matcher.py` | Runs 1-to-1 evaluation (`evaluate_resume()`) and multi-candidate CSV ranking (`rank_candidates()`). |
-| `api.py` | Exposes HTTP endpoints, handles `multipart/form-data` uploads, and enforces error guardrails. |
 
 ---
 
@@ -74,9 +82,9 @@ ai-resume-analyzer-api/
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `resume_pdf` | File (`.pdf`) | Yes | Candidate resume PDF |
+| `resume_pdf` | File (`.pdf`) | Yes | Candidate resume PDF (embedded text) |
 | `jd_text` | String | Yes | Raw job description text |
-| `must_have_skills` | String | No | Comma-separated core skills weighted `2x` (aliases supported, e.g., `python, fastapi, postgres, rest apis, ml, sklearn, pandas`) |
+| `must_have_skills` | String | No | Comma-separated core skills weighted `2x` (aliases supported) |
 
 ### Sample `200 OK` Response
 
@@ -128,60 +136,60 @@ Tested with a Backend & AI Engineer sample PDF and `must_have_skills`: `python, 
 | Status Code | Condition |
 |---|---|
 | `400 Bad Request` | Uploaded file is not `.pdf`, file is empty, `jd_text` is blank, or PDF is corrupted/encrypted |
-| `422 Unprocessable Entity` | PDF parsed structurally but contains no readable text (typically a scanned/image-only PDF) |
+| `422 Unprocessable Entity` | PDF parsed structurally but contains no extractable text (typically a scanned/image-only PDF) |
 
 ---
 
 ## Local Setup
 
-1. Clone this repository from GitHub and move into the project directory:
-
-```bash
-cd ai-resume-analyzer-api
-```
-
-2. Create and activate a virtual environment (recommended), then install dependencies:
+1. **Install backend dependencies and start FastAPI (Terminal 1):**
 
 ```bash
 pip install -r requirements.txt
-```
-
-3. Start the FastAPI server with Uvicorn:
-
-```bash
 uvicorn api:app --reload
 ```
 
-4. Open `http://127.0.0.1:8000/docs` to upload a PDF and test `POST /analyze` interactively.
+   API runs at `http://127.0.0.1:8000` (Swagger UI at `/docs`).
+
+2. **Point `frontend/app.js` to local API (optional for local backend testing):**
+   Set `API_BASE_URL` to `"http://127.0.0.1:8000"`.
+
+3. **Serve the frontend over HTTP (Terminal 2):**
+
+```bash
+cd frontend
+python -m http.server 5500 --bind 127.0.0.1
+```
+
+   Open `http://127.0.0.1:5500` in your browser.
 
 ---
 
-## Deployment (Render)
+## Deployment
 
-Configured as a **Python 3 Web Service** with:
-
-- **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn api:app --host 0.0.0.0 --port $PORT`
-
-*Note: On Render's free tier, the service typically sleeps after ~15 minutes of inactivity, so the first request after a break usually takes ~30–50 seconds to wake up.*
+- **Backend (Render Python 3 Web Service):**
+  - **Build Command:** `pip install -r requirements.txt`
+  - **Start Command:** `uvicorn api:app --host 0.0.0.0 --port $PORT`
+  - *Note:* Render's free tier sleeps after ~15 minutes of inactivity, so the first request after idle takes ~30–50 seconds to wake up.
+- **Frontend (Vercel Static Hosting):**
+  - Deployed directly from the `frontend/` root directory with Framework Preset set to **Other** (no build step required).
 
 ---
 
 ## Known v1 Limitations
 
-- **Skill-Taxonomy Blindness:** Because matching relies on explicit canonical keywords rather than semantic hierarchy, a candidate listing `Scikit-Learn`, `Pandas`, `NumPy`, and `NLP` still loses credit if the literal phrase `"Machine Learning"` does not appear in the resume (visible in the sample output above).
-- **Lexical Similarity Only:** TF-IDF cosine similarity rewards exact token overlap and cannot infer semantic equivalents (such as `"cloud deployment"` matching `"AWS"` or `"Azure"`).
-- **No OCR Support:** Image-only or scanned PDFs return `422` because `pypdf` extracts embedded text streams only.
-- **Echoed Non-JD Must-Haves:** `weighted_must_haves` reflects all normalized skills entered in `must_have_skills` even if a term does not appear in `jd_text` (though scoring remains unaffected because gap calculation iterates strictly over JD skills).
-- **Batch Ranking API Pending:** Multi-resume leaderboard ranking currently lives inside `matcher.py` (`rank_candidates()`) rather than an HTTP route.
+- **Skill-Taxonomy Blindness:** Matching is strictly lexical right now—listing `Scikit-Learn`, `Pandas`, `NumPy`, and `NLP` will not automatically satisfy `"Machine Learning"` unless that literal phrase appears on the resume.
+- **No Semantic Embeddings Yet:** TF-IDF rewards exact token overlap and cannot infer semantic equivalents (e.g., `"cloud deployment"` → `"AWS"`).
+- **No OCR Fallback:** Image-only or Canva-flattened PDFs return `422` because `pypdf` extracts embedded text streams only (also a useful check for real-world ATS readability).
+- **Batch Ranking API Pending:** Multi-resume CSV ranking (`rank_candidates()`) currently lives inside `matcher.py` rather than an HTTP endpoint.
 
 ---
 
 ## Roadmap (v2)
 
-- **Minimal Web Frontend:** Clean drag-and-drop PDF upload UI with score breakdowns and CORS enabled in `api.py`.
-- **`POST /rank` Endpoint:** Accept multiple PDF uploads and return a sorted candidate leaderboard over HTTP.
-- **Semantic & Taxonomy Matching:** Add parent-skill inference (`Scikit-Learn` / `NLP` supporting `Machine Learning`) or upgrade cosine similarity to dense sentence embeddings.
+- **`POST /rank` Batch Endpoint:** Accept multiple PDF uploads and return a sorted candidate leaderboard over HTTP.
+- **Semantic & Taxonomy Matching:** Add parent-skill inference (`Scikit-Learn` / `NLP` supporting `Machine Learning`) or upgrade lexical similarity to dense sentence embeddings.
+- **Optional OCR Fallback:** Flag scanned PDFs while offering an optional text-extraction fallback.
 
 ---
 
